@@ -47,10 +47,11 @@ const login = async (req, res) => {
         const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '8h' });
 
         // Establecer Cookie HttpOnly segura
+        const isProd = process.env.NODE_ENV === 'production';
         res.cookie('token', token, {
             httpOnly: true,
-            secure: process.env.NODE_ENV === 'production',
-            sameSite: 'strict',
+            secure: isProd,
+            sameSite: isProd ? 'none' : 'strict',
             maxAge: 8 * 60 * 60 * 1000, // 8 horas en milisegundos
             path: '/'
         });
@@ -68,10 +69,11 @@ const login = async (req, res) => {
 
 const logout = async (req, res) => {
     try {
+        const isProd = process.env.NODE_ENV === 'production';
         res.clearCookie('token', {
             httpOnly: true,
-            secure: process.env.NODE_ENV === 'production',
-            sameSite: 'strict',
+            secure: isProd,
+            sameSite: isProd ? 'none' : 'strict',
             path: '/'
         });
         res.json({ mensaje: 'Sesión cerrada exitosamente' });
