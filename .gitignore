@@ -32,3 +32,7 @@ logs/
 # Scripts
 tmp/
 describe_schema.js
+.agents/
+.claude/
+skills-lock.json
+

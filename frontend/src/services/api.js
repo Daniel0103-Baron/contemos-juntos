@@ -2,16 +2,23 @@ import axios from 'axios';
 
 const api = axios.create({
     baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
+    withCredentials: true,
     headers: {
         'Content-Type': 'application/json'
     }
 });
 
-// Interceptor para inyectar token
+// Interceptor para evitar caché en peticiones GET
 api.interceptors.request.use(config => {
-    const token = localStorage.getItem('token');
-    if (token) {
-        config.headers.Authorization = `Bearer ${token}`;
+    // Prevenir almacenamiento en caché de peticiones GET para que el stock y los listados se actualicen dinámicamente
+    if (config.method === 'get' || config.method === 'GET') {
+        config.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate';
+        config.headers['Pragma'] = 'no-cache';
+        config.headers['Expires'] = '0';
+        
+        // Agregar parámetro de tiempo único a la URL
+        const separator = config.url.includes('?') ? '&' : '?';
+        config.url = `${config.url}${separator}_t=${Date.now()}`;
     }
     return config;
 }, error => {

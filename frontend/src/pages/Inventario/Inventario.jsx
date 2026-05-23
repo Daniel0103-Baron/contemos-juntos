@@ -44,7 +44,6 @@ const Inventario = () => {
         try {
             await api.post('/inventario/ingresos', {
                 id_tipo_ayuda: Number(formData.id_tipo_ayuda),
-                id_tipo_ayuda: Number(formData.id_tipo_ayuda),
                 cantidad: parseInt(formData.cantidad, 10),
                 fecha_vencimiento: formData.fecha_vencimiento || null,
                 observaciones: formData.observaciones || null
@@ -73,7 +72,7 @@ const Inventario = () => {
                 </div>
                 <div className="header-actions">
                     <button className="btn btn-secondary" style={{ marginRight: '1rem' }} onClick={() => setShowModal(true)}>
-                        <Plus size={18} /> Registrar Ayuda
+                        <Plus size={18} /> Registrar Ingreso
                     </button>
                     <button className="btn btn-primary" onClick={() => navigate('/dashboard/reportes')}>
                         <TrendingUp size={18} /> Historial Movimientos
@@ -87,12 +86,12 @@ const Inventario = () => {
                     <div className="stat-details">
                         <h3>Stock Total</h3>
                         <p className="stat-number">
-                            {stock.reduce((acc, curr) => acc + normalizarCantidad(curr), 0)} UND
+                            {stock.reduce((acc, curr) => acc + normalizarCantidad(curr), 0).toLocaleString('es-CO')} UND
                         </p>
                     </div>
                 </div>
-                <div className="stat-card" style={{ borderLeftColor: 'var(--warning)', borderLeftWidth: '4px' }}>
-                    <div className="stat-icon bg-warning" style={{ background: '#fffbeb', color: '#b45309' }}>
+                <div className="stat-card warning">
+                    <div className="stat-icon bg-warning-light">
                         <AlertTriangle />
                     </div>
                     <div className="stat-details">
@@ -160,19 +159,19 @@ const Inventario = () => {
                 <div className="modal-overlay" onClick={() => setShowModal(false)}>
                     <div className="modal-content" onClick={(e) => e.stopPropagation()}>
                         <div className="modal-header">
-                            <h3>Registrar Ayuda</h3>
-                            <button className="btn-icon" onClick={() => setShowModal(false)}>
+                            <h3>Registrar Ingreso de Lote</h3>
+                            <button className="btn-close-modal" onClick={() => setShowModal(false)}>
                                 <X size={20} />
                             </button>
                         </div>
                         <form onSubmit={handleSubmit}>
                             <div className="modal-body">
                                 <div className="form-group">
-                                    <label>Tipo de Ayuda *</label>
+                                    <label className="form-label">Tipo de Ayuda *</label>
                                     <select
                                         className="form-control"
                                         required
-                                        value={formData.id_tipo_ayuda}
+                                        value={formData.id_tipo_ayuda || ''}
                                         onChange={(e) => setFormData({ ...formData, id_tipo_ayuda: e.target.value })}
                                     >
                                         <option value="">Seleccione tipo...</option>
@@ -189,7 +188,7 @@ const Inventario = () => {
                                 </div>
 
                                 <div className="form-group">
-                                    <label>Cantidad *</label>
+                                    <label className="form-label">Cantidad *</label>
                                     <input
                                         type="number"
                                         className="form-control"
@@ -202,7 +201,7 @@ const Inventario = () => {
                                 </div>
 
                                 <div className="form-group">
-                                    <label>Fecha de Vencimiento</label>
+                                    <label className="form-label">Fecha de Vencimiento</label>
                                     <input
                                         type="date"
                                         className="form-control"
@@ -212,7 +211,7 @@ const Inventario = () => {
                                 </div>
 
                                 <div className="form-group">
-                                    <label>Observaciones</label>
+                                    <label className="form-label">Observaciones</label>
                                     <textarea
                                         className="form-control"
                                         rows="3"

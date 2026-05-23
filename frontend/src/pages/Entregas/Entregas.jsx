@@ -7,6 +7,7 @@ import '../Familias/Familias.css';
 const Entregas = () => {
     const [entregas, setEntregas] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [submitting, setSubmitting] = useState(false);
     const [showModal, setShowModal] = useState(false);
     const [showPreviewModal, setShowPreviewModal] = useState(false);
     const [previewUrl, setPreviewUrl] = useState('');
@@ -59,8 +60,10 @@ const Entregas = () => {
         try {
             const res = await api.get('/familias?disponibles=true');
             setFamilias(res.data);
+            return res.data;
         } catch (error) {
             console.error('Error cargando familias:', error);
+            return [];
         }
     };
 
@@ -68,8 +71,10 @@ const Entregas = () => {
         try {
             const res = await api.get('/inventario/lotes');
             setLotes(res.data);
+            return res.data;
         } catch (error) {
             console.error('Error cargando lotes:', error);
+            return [];
         }
     };
 
@@ -85,6 +90,7 @@ const Entregas = () => {
             return;
         }
 
+        setSubmitting(true);
         try {
             await api.post('/entregas', formData);
             toast.success('Entrega registrada exitosamente');
@@ -96,9 +102,13 @@ const Entregas = () => {
                 detalles: []
             });
             cargarEntregas();
+            cargarFamilias();
+            cargarLotes();
         } catch (error) {
             console.error('Error:', error);
             toast.error(error.response?.data?.mensaje || 'Error al registrar entrega');
+        } finally {
+            setSubmitting(false);
         }
     };
 
@@ -167,10 +177,12 @@ const Entregas = () => {
                     <h2>Registro de Entregas</h2>
                     <p>Gestione y despache las ayudas humanitarias a familias censadas.</p>
                 </div>
-                <button className="btn btn-primary btn-lg" onClick={() => {
+                <button className="btn btn-primary btn-lg" onClick={async () => {
+                    const freshLotes = await cargarLotes();
+                    await cargarFamilias();
                     const detallesIniciales = [];
                     const tiposVistos = new Set();
-                    lotes.forEach(l => {
+                    freshLotes.forEach(l => {
                         if (!tiposVistos.has(l.tipo_ayuda) && l.cantidad_disponible >= 2) {
                             tiposVistos.add(l.tipo_ayuda);
                             detallesIniciales.push({
@@ -253,14 +265,14 @@ const Entregas = () => {
                     <div className="modal-content" style={{maxWidth: '700px'}} onClick={(e) => e.stopPropagation()}>
                         <div className="modal-header">
                             <h3>Nueva Entrega</h3>
-                            <button className="btn-icon" onClick={() => setShowModal(false)}>
+                            <button className="btn-close-modal" onClick={() => setShowModal(false)}>
                                 <X size={20} />
                             </button>
                         </div>
                         <form onSubmit={handleSubmit}>
                             <div className="modal-body">
                                 <div className="form-group">
-                                    <label>Familia *</label>
+                                    <label className="form-label">Familia *</label>
                                     <select
                                         className="form-control"
                                         required
@@ -277,25 +289,20 @@ const Entregas = () => {
                                 </div>
 
                                 <div className="form-group">
-                                    <label>Entregar Ayuda *</label>
-                                    <button 
-                                        type="button" 
-                                        className="btn btn-secondary btn-sm" 
-                                        onClick={agregarDetalle}
-                                        style={{marginBottom: '0.5rem'}}
-                                    >
-                                        <Plus size={16} /> Agregar Lote
-                                    </button>
+                                    <label className="form-label" style={{ display: 'flex', justifyContent: 'between', alignItems: 'center', marginBottom: '0.75rem' }}>
+                                        <span>Entregar Ayuda *</span>
+                                        <button 
+                                            type="button" 
+                                            className="btn btn-secondary" 
+                                            onClick={agregarDetalle}
+                                            style={{ padding: '0.25rem 0.75rem', fontSize: '0.75rem', marginLeft: 'auto' }}
+                                        >
+                                            <Plus size={14} /> Agregar Lote
+                                        </button>
+                                    </label>
                                     
                                     {formData.detalles.map((detalle, index) => (
-                                        <div key={index} style={{
-                                            display: 'flex',
-                                            gap: '0.5rem',
-                                            marginBottom: '0.5rem',
-                                            padding: '0.5rem',
-                                            border: '1px solid var(--border)',
-                                            borderRadius: '0.375rem'
-                                        }}>
+                                        <div key={index} className="entrega-detalle-item">
                                             <select
                                                 className="form-control"
                                                 value={detalle.lote_id}
@@ -316,12 +323,13 @@ const Entregas = () => {
                                                 min="1"
                                                 value={detalle.cantidad}
                                                 onChange={(e) => actualizarDetalle(index, 'cantidad', parseInt(e.target.value))}
-                                                style={{width: '100px'}}
+                                                style={{width: '120px'}}
                                                 required
                                             />
                                             <button
                                                 type="button"
                                                 className="btn-icon text-danger"
+                                                style={{ padding: '0.5rem', background: 'transparent', border: 'none' }}
                                                 onClick={() => eliminarDetalle(index)}
                                             >
                                                 <X size={18} />
@@ -331,7 +339,7 @@ const Entregas = () => {
                                 </div>
 
                                 <div className="form-group">
-                                    <label>Observaciones</label>
+                                    <label className="form-label">Observaciones</label>
                                     <textarea
                                         className="form-control"
                                         rows="3"
@@ -344,8 +352,8 @@ const Entregas = () => {
                                 <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>
                                     Cancelar
                                 </button>
-                                <button type="submit" className="btn btn-primary">
-                                    Registrar Entrega
+                                <button type="submit" className="btn btn-primary" disabled={submitting}>
+                                    {submitting ? 'Registrando...' : 'Registrar Entrega'}
                                 </button>
                             </div>
                         </form>
@@ -358,7 +366,7 @@ const Entregas = () => {
                     <div className="modal-content pdf-preview-modal" onClick={(e) => e.stopPropagation()}>
                         <div className="modal-header">
                             <h3>Vista previa del comprobante</h3>
-                            <button className="btn-icon" onClick={cerrarPreview}>
+                            <button className="btn-close-modal" onClick={cerrarPreview}>
                                 <X size={20} />
                             </button>
                         </div>

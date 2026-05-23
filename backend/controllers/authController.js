@@ -46,6 +46,15 @@ const login = async (req, res) => {
 
         const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '8h' });
 
+        // Establecer Cookie HttpOnly segura
+        res.cookie('token', token, {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === 'production',
+            sameSite: 'strict',
+            maxAge: 8 * 60 * 60 * 1000, // 8 horas en milisegundos
+            path: '/'
+        });
+
         res.json({
             mensaje: 'Inicio de sesión exitoso',
             token,
@@ -57,4 +66,19 @@ const login = async (req, res) => {
     }
 };
 
-module.exports = { login };
+const logout = async (req, res) => {
+    try {
+        res.clearCookie('token', {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === 'production',
+            sameSite: 'strict',
+            path: '/'
+        });
+        res.json({ mensaje: 'Sesión cerrada exitosamente' });
+    } catch (error) {
+        console.error('Error en logout:', error);
+        res.status(500).json({ mensaje: 'Error interno del servidor en el logout' });
+    }
+};
+
+module.exports = { login, logout };

@@ -1,0 +1,27 @@
+.reportes-banner {
+    margin-bottom: 1.5rem;
+}
+
+.reportes-header {
+    margin-top: 0;
+}
+
+.acciones-rapidas-title {
+    margin: 0;
+    color: var(--text-main);
+}
+
+.btn-pdf {
+    margin-left: 1rem;
+}
+
+.reportes-stats {
+    margin-bottom: 1.5rem;
+}
+
+.observaciones-cell {
+    max-width: 300px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}

@@ -10,16 +10,14 @@ export const AuthProvider = ({ children }) => {
     useEffect(() => {
         const checkAuth = () => {
             try {
-                const token = localStorage.getItem('token');
                 const userData = localStorage.getItem('usuario');
-                if (token && userData) {
+                if (userData) {
                     const parsed = JSON.parse(userData);
                     setUsuario(parsed);
                 }
             } catch (e) {
                 // Si los datos de localStorage están corruptos, limpiar y continuar
                 console.warn('Sesión inválida, limpiando localStorage:', e);
-                localStorage.removeItem('token');
                 localStorage.removeItem('usuario');
             } finally {
                 setLoading(false);
@@ -31,7 +29,6 @@ export const AuthProvider = ({ children }) => {
     const login = async (credenciales) => {
         try {
             const res = await api.post('/auth/login', credenciales);
-            localStorage.setItem('token', res.data.token);
             localStorage.setItem('usuario', JSON.stringify(res.data.usuario));
             setUsuario(res.data.usuario);
             return { success: true };
@@ -43,10 +40,15 @@ export const AuthProvider = ({ children }) => {
         }
     };
 
-    const logout = () => {
-        localStorage.removeItem('token');
-        localStorage.removeItem('usuario');
-        setUsuario(null);
+    const logout = async () => {
+        try {
+            await api.post('/auth/logout');
+        } catch (e) {
+            console.error('Error al cerrar sesión en el servidor:', e);
+        } finally {
+            localStorage.removeItem('usuario');
+            setUsuario(null);
+        }
     };
 
     return (

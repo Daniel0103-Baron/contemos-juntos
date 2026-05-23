@@ -3,7 +3,6 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { AuthProvider } from './context/AuthContext';
 import { Toaster } from 'react-hot-toast';
 import ErrorBoundary from './components/ErrorBoundary';
-import Landing from './pages/Landing';
 import DashboardLayout from './components/Layout/DashboardLayout';
 import Home from './pages/Dashboard/Home';
 import Login from './pages/Login';
@@ -17,10 +16,48 @@ function App() {
   return (
     <ErrorBoundary>
       <AuthProvider>
-        <Toaster position="top-right" />
+        <Toaster
+          position="top-right"
+          toastOptions={{
+            duration: 4000,
+            style: {
+              background: 'rgba(255, 255, 255, 0.9)',
+              color: '#1e293b',
+              border: '1px solid #e2e8f0',
+              borderRadius: '16px',
+              padding: '12px 20px',
+              fontSize: '0.9rem',
+              fontWeight: '600',
+              boxShadow: '0 10px 25px -5px rgba(99, 102, 241, 0.05), 0 8px 16px -6px rgba(99, 102, 241, 0.05)',
+              fontFamily: '"Outfit", sans-serif',
+              backdropFilter: 'blur(12px)',
+              WebkitBackdropFilter: 'blur(12px)',
+            },
+            success: {
+              style: {
+                borderLeft: '4px solid #10b981',
+                background: 'rgba(255, 255, 255, 0.95)',
+              },
+              iconTheme: {
+                primary: '#10b981',
+                secondary: '#ffffff',
+              },
+            },
+            error: {
+              style: {
+                borderLeft: '4px solid #ef4444',
+                background: 'rgba(255, 255, 255, 0.95)',
+              },
+              iconTheme: {
+                primary: '#ef4444',
+                secondary: '#ffffff',
+              },
+            },
+          }}
+        />
         <Router>
           <Routes>
-            <Route path="/" element={<Landing />} />
+            <Route path="/" element={<Navigate to="/login" replace />} />
             <Route path="/login" element={<Login />} />
             <Route path="/dashboard" element={<DashboardLayout />}>
               <Route index element={<Home />} />

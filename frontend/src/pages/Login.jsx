@@ -1,8 +1,9 @@
 import { useState, useContext } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
-import { Loader } from 'lucide-react';
+import { Loader, ShieldCheck, Activity } from 'lucide-react';
 import logoImg from '../assets/logo.png';
+import loginIllustration from '../assets/login_illustration.png';
 import './Login.css';
 
 const Login = () => {
@@ -36,57 +37,94 @@ const Login = () => {
 
     return (
         <div className="login-wrapper">
-            <div className="login-main">
-                <div className="login-branding">
-                    <div style={{ backgroundColor: 'white', display: 'inline-block', padding: '12px', borderRadius: '24px', marginBottom: '1rem', boxShadow: '0 10px 25px rgba(0,0,0,0.2)' }}>
-                        <img src={logoImg} alt="Logo" style={{ width: '64px', height: '64px', display: 'block', borderRadius: '12px' }} />
+            <div className="login-split">
+                {/* Left Side: Modern Premium Presentation Panel */}
+                <div className="login-visual-panel">
+                    <div className="visual-panel-content">
+                        <div className="visual-logo-area">
+                            <img src={logoImg} alt="Logo" className="visual-logo-img" />
+                            <span className="visual-brand-name">Contemos Juntos</span>
+                        </div>
+                        <div className="visual-main-text">
+                            <span className="visual-eyebrow">Trazabilidad Humana Avanzada</span>
+                            <h1>El poder de la transparencia en la gestión de ayudas.</h1>
+                            <p>Plataforma centralizada para coordinar, registrar y auditar la distribución equitativa de suministros a familias vulnerables.</p>
+                        </div>
+                        
+                        {/* Staggered features list */}
+                        <div className="visual-stats-list">
+                            <div className="visual-stat-item">
+                                <div className="visual-stat-icon"><ShieldCheck size={20} /></div>
+                                <div className="visual-stat-desc">
+                                    <h4>Cruce Automático de Censos</h4>
+                                    <p>Prevención estricta de duplicidades y validación activa contra censos registrados.</p>
+                                </div>
+                            </div>
+                            <div className="visual-stat-item">
+                                <div className="visual-stat-icon"><Activity size={20} /></div>
+                                <div className="visual-stat-desc">
+                                    <h4>Auditoría Inmutable</h4>
+                                    <p>Trazabilidad completa de ingresos y egresos para entes de control y transparencia.</p>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div className="visual-image-wrapper">
+                            <img src={loginIllustration} alt="Aid Illustration" className="visual-artwork" />
+                        </div>
                     </div>
-                    <h2>Contemos Juntos</h2>
-                    <p>Sistema Avanzado de Gestión Humanitaria</p>
                 </div>
 
-                <div className="login-container">
-                    <div className="login-header">
-                        <h2>Acceso al Sistema</h2>
-                        <p>Ingrese sus credenciales corporativas</p>
-                    </div>
+                {/* Right Side: Login Form Panel */}
+                <div className="login-form-panel">
+                    <div className="login-form-container-bezel">
+                        <div className="login-form-inner">
+                            <div className="login-header">
+                                <div className="login-mobile-header-logo">
+                                    <img src={logoImg} alt="Logo" />
+                                    <h3>Contemos Juntos</h3>
+                                </div>
+                                <div className="login-mobile-artwork-wrapper">
+                                    <img src={loginIllustration} alt="Aid Illustration" className="login-mobile-artwork" />
+                                </div>
+                                <h2>Acceso al Sistema</h2>
+                                <p>Ingrese sus credenciales corporativas autorizadas</p>
+                            </div>
 
-                    {error && <div className="alert-error">{error}</div>}
+                            {error && <div className="alert-error">{error}</div>}
 
-                    <form onSubmit={handleSubmit} className="login-form">
-                        <div className="form-group">
-                            <label className="form-label">Usuario / Correo</label>
-                            <input
-                                type="text"
-                                className="form-control"
-                                name="usuario"
-                                value={credenciales.usuario}
-                                onChange={handleChange}
-                                placeholder="ej. admin@contemosjuntos.org"
-                                required
-                            />
+                            <form onSubmit={handleSubmit} className="login-form">
+                                <div className="form-group">
+                                    <label className="form-label">Usuario / Correo</label>
+                                    <input
+                                        type="text"
+                                        className="form-control"
+                                        name="usuario"
+                                        value={credenciales.usuario}
+                                        onChange={handleChange}
+                                        placeholder="ej. admin@contemosjuntos.com"
+                                        required
+                                    />
+                                </div>
+
+                                <div className="form-group">
+                                    <label className="form-label">Contraseña</label>
+                                    <input
+                                        type="password"
+                                        className="form-control"
+                                        name="password"
+                                        value={credenciales.password}
+                                        onChange={handleChange}
+                                        placeholder="••••••••"
+                                        required
+                                    />
+                                </div>
+
+                                <button type="submit" className="btn-full" disabled={isLoading}>
+                                    {isLoading ? <Loader className="spin" size={20} /> : 'Iniciar Sesión'}
+                                </button>
+                            </form>
                         </div>
-
-                        <div className="form-group">
-                            <label className="form-label">Contraseña</label>
-                            <input
-                                type="password"
-                                className="form-control"
-                                name="password"
-                                value={credenciales.password}
-                                onChange={handleChange}
-                                placeholder="••••••••"
-                                required
-                            />
-                        </div>
-
-                        <button type="submit" className="btn btn-primary btn-full" disabled={isLoading}>
-                            {isLoading ? <Loader className="spin" size={20} /> : 'Iniciar Sesión'}
-                        </button>
-                    </form>
-
-                    <div className="login-footer">
-                        <Link to="/" className="back-link">Volver al Inicio</Link>
                     </div>
                 </div>
             </div>

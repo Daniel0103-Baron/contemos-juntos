@@ -68,8 +68,10 @@ const createFamilia = async (req, res) => {
             return res.status(400).json({ mensaje: 'El número de integrantes debe ser al menos 1' });
         }
 
-        // Generar código de familia automático
-        const codigo_familia = 'FAM-' + Date.now().toString().slice(-6) + Math.floor(Math.random() * 1000);
+        // Generar código de familia automático o usar el provisto
+        const codigo_familia = req.body.codigo_familia && req.body.codigo_familia.trim() !== '' 
+            ? req.body.codigo_familia.trim() 
+            : 'FAM-' + Date.now().toString().slice(-6) + Math.floor(Math.random() * 1000);
 
         // Insertar Familia
         const [result] = await connection.query(
@@ -118,9 +120,112 @@ const updateFamilia = async (req, res) => {
     }
 };
 
+const bulkCreateFamilias = async (req, res) => {
+    let connection;
+    try {
+        const { familias } = req.body;
+        const usuario_id = req.usuario.id || req.usuario.id_usuario;
+
+        if (!familias || !Array.isArray(familias) || familias.length === 0) {
+            return res.status(400).json({ mensaje: 'No se enviaron datos de familias válidos' });
+        }
+
+        connection = await pool.getConnection();
+        await connection.beginTransaction();
+
+        const insertados = [];
+        let index = 1;
+
+        for (const fam of familias) {
+            const {
+                direccion,
+                barrio,
+                municipio,
+                departamento,
+                telefono_contacto,
+                numero_integrantes,
+                grupo_sisben,
+                observaciones,
+                cabeza_nombres,
+                cabeza_apellidos,
+                cabeza_documento
+            } = fam;
+
+            // Validaciones básicas de campos requeridos
+            if (!direccion || !numero_integrantes || !cabeza_nombres || !cabeza_apellidos || !cabeza_documento || !grupo_sisben) {
+                throw new Error(`FILA_ERROR: Fila ${index} - Dirección, integrantes, grupo Sisbén y datos del jefe de hogar son requeridos.`);
+            }
+
+            // Validar cédula colombiana
+            const docTrimmed = String(cabeza_documento).trim();
+            if (!/^[0-9]{6,11}$/.test(docTrimmed)) {
+                throw new Error(`FILA_ERROR: Fila ${index} - La cédula del jefe de hogar (${docTrimmed}) debe ser un número válido entre 6 y 11 dígitos.`);
+            }
+
+            // Validar integrantes
+            const integrantesNum = Number(numero_integrantes);
+            if (isNaN(integrantesNum) || integrantesNum < 1) {
+                throw new Error(`FILA_ERROR: Fila ${index} - El número de integrantes debe ser al menos 1.`);
+            }
+
+            // Validar que la cédula no esté duplicada en la base de datos
+            const [personasCheck] = await connection.query(
+                'SELECT id_persona FROM personas WHERE numero_documento = ?',
+                [docTrimmed]
+            );
+            if (personasCheck.length > 0) {
+                throw new Error(`FILA_ERROR: Fila ${index} - La cédula ${docTrimmed} ya se encuentra registrada en el sistema.`);
+            }
+
+            // Generar código de familia automático
+            const codigo_familia = 'FAM-' + Date.now().toString().slice(-6) + Math.floor(Math.random() * 1000) + index;
+
+            // Insertar Familia
+            const [famResult] = await connection.query(
+                'INSERT INTO familias (codigo_familia, direccion, barrio, municipio, departamento, telefono_contacto, numero_integrantes, grupo_sisben, observaciones, estado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [codigo_familia, direccion.trim(), barrio || null, municipio || null, departamento || null, telefono_contacto || null, integrantesNum, grupo_sisben || null, observaciones || null, 'ACTIVA']
+            );
+
+            const familiaId = famResult.insertId;
+
+            // Insertar Persona (Jefe de Hogar)
+            await connection.query(
+                'INSERT INTO personas (id_familia, tipo_documento, numero_documento, nombres, apellidos, es_jefe_hogar, telefono) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                [familiaId, 'CC', docTrimmed, cabeza_nombres.trim(), cabeza_apellidos.trim(), true, telefono_contacto || null]
+            );
+
+            // Crear Censo Socioeconómico vigente por defecto
+            await connection.query(
+                'INSERT INTO censos (id_familia, id_usuario_registra, fuente, observaciones, vigente, fecha_censo) VALUES (?, ?, ?, ?, TRUE, CURDATE())',
+                [familiaId, usuario_id, 'Importación Masiva Excel', `Censo creado automáticamente al importar familia desde Excel.`]
+            );
+
+            insertados.push({ id_familia: familiaId, codigo_familia, representante: `${cabeza_nombres} ${cabeza_apellidos}` });
+            index++;
+        }
+
+        await connection.commit();
+        res.status(201).json({
+            mensaje: `Se registraron exitosamente ${insertados.length} familias con sus respectivos jefes de hogar y censos.`,
+            total: insertados.length,
+            detalles: insertados
+        });
+    } catch (error) {
+        if (connection) await connection.rollback();
+        console.error('Error en carga masiva:', error.message);
+        
+        // Responder con el error específico del parseador o general
+        const mensajeError = error.message.includes('FILA_ERROR') ? error.message.replace('FILA_ERROR: ', '') : 'Error interno al registrar familias en lote.';
+        res.status(400).json({ mensaje: mensajeError });
+    } finally {
+        if (connection) connection.release();
+    }
+};
+
 module.exports = {
     getFamilias,
     getFamiliaById,
     createFamilia,
-    updateFamilia
+    updateFamilia,
+    bulkCreateFamilias
 };

@@ -24,25 +24,26 @@ const registrarEntrega = async (req, res) => {
         }
 
         // --- VALIDACIONES DE NEGOCIO OBLIGATORIAS ---
+        // Combinamos la verificación de familia, censo activo y duplicidad en una sola consulta
+        const [validationCheck] = await connection.query(`
+            SELECT 
+                (SELECT id_familia FROM familias WHERE id_familia = ?) AS familia_existe,
+                (SELECT id_censo FROM censos WHERE id_familia = ? AND vigente = TRUE LIMIT 1) AS censo_vigente,
+                (SELECT id_control FROM control_entrega_familia WHERE id_familia = ? AND id_periodo = ? LIMIT 1) AS ya_recibio
+        `, [familia_id, familia_id, familia_id, periodoId]);
 
-        // 1. Validar que la familia exista (Aunque la FK lo protege, esta validación debe existir lógicamente)
-        const [familiaCheck] = await connection.query('SELECT id_familia FROM familias WHERE id_familia = ?', [familia_id]);
-        if (familiaCheck.length === 0) {
+        const checks = validationCheck[0];
+
+        if (!checks || !checks.familia_existe) {
             throw new Error('La familia indicada no existe en el sistema.');
         }
 
-        // 2. Validar que la familia no haya recibido ayuda en el MISMO PERIODO (si existe la tabla)
-        try {
-            const [duplicidadCheck] = await connection.query(
-                'SELECT id FROM control_entrega_familia WHERE id_familia = ? AND id_periodo = ?',
-                [familia_id, periodoId]
-            );
-            if (duplicidadCheck.length > 0) {
-                throw new Error('DUPLICIDAD_DETECTADA: La familia ya recibió ayuda durante este periodo.');
-            }
-        } catch (e) {
-            // Si la tabla no existe, continuar sin validación de duplicidad
-            console.log('Control de duplicidad no disponible:', e.message);
+        if (!checks.censo_vigente) {
+            throw new Error('NO_CENSADA: La familia no cuenta con un censo vigente activo en el sistema. Debe registrar un censo antes de asignar ayudas.');
+        }
+
+        if (checks.ya_recibio) {
+            throw new Error('DUPLICIDAD_DETECTADA: La familia ya recibió ayuda durante este periodo.');
         }
 
         // --- REGISTRO DE CABECERAS Y COMPROBANTE ---
@@ -52,90 +53,135 @@ const registrarEntrega = async (req, res) => {
 
         // Crear la entrega principal
         const [entregaInsert] = await connection.query(
-            'INSERT INTO entregas (id_familia, id_usuario_registra, id_periodo, fecha_entrega, observaciones) VALUES (?, ?, ?, NOW(), ?)',
-            [familia_id, usuario_id, periodoId, observaciones]
+            'INSERT INTO entregas (id_familia, id_usuario_registra, id_periodo, fecha_entrega, observaciones, estado) VALUES (?, ?, ?, NOW(), ?, ?)',
+            [familia_id, usuario_id, periodoId, observaciones, 'ENTREGADA']
         );
         const entrega_id = entregaInsert.insertId;
 
-        // Registrar registro estricto en el control de entregas por familia (si existe la tabla)
-        try {
-            await connection.query(
-                'INSERT INTO control_entrega_familia (id_familia, id_periodo, id_entrega) VALUES (?, ?, ?)',
-                [familia_id, periodoId, entrega_id]
-            );
-        } catch (e) {
-            // Si la tabla no existe, continuar
-            console.log('Control de entregas por familia no disponible:', e.message);
-        }
-
-        // Crear Comprobante Digital (si existe la tabla)
+        // Crear Comprobante Digital
         let comprobante_id = null;
         try {
             const [comprobanteInsert] = await connection.query(
-                'INSERT INTO comprobantes (id_entrega, id_familia, numero_comprobante, fecha_generacion) VALUES (?, ?, ?, NOW())',
-                [entrega_id, familia_id, numero_comprobante]
+                'INSERT INTO comprobantes (id_entrega, codigo_comprobante, fecha_generacion, estado) VALUES (?, ?, NOW(), ?)',
+                [entrega_id, numero_comprobante, 'GENERADO']
             );
             comprobante_id = comprobanteInsert.insertId;
         } catch (e) {
-            console.log('Tabla comprobantes no disponible:', e.message);
+            console.log('Error insertando en comprobantes:', e.message);
         }
 
         // --- PROCESAMIENTO DE DETALLES Y DESCUENTO DE INVENTARIO ---
 
+        if (!detalles || detalles.length === 0) {
+            throw new Error('Debe especificar al menos una ayuda para registrar la entrega.');
+        }
+
+        const loteIds = detalles.map(d => d.lote_id);
+
+        // 3. Validar existencia de todos los lotes y bloquearlos con FOR UPDATE en una sola consulta
+        const [lotesRows] = await connection.query(
+            'SELECT id_lote, id_ayuda, numero_lote, estado, cantidad_disponible FROM ayuda_lotes WHERE id_lote IN (?) FOR UPDATE',
+            [loteIds]
+        );
+
+        const lotesMap = new Map();
+        for (const lote of lotesRows) {
+            lotesMap.set(Number(lote.id_lote), lote);
+        }
+
+        // Validaciones en memoria
         for (const detalle of detalles) {
-            const { lote_id, tipo_ayuda_id, cantidad } = detalle;
+            const { lote_id, cantidad } = detalle;
+            const loteInfo = lotesMap.get(Number(lote_id));
 
-            // 3. Validar existencia del lote
-            const [loteCheck] = await connection.query(
-                'SELECT numero_lote, estado, cantidad_disponible FROM ayuda_lotes WHERE id_lote = ? FOR UPDATE', // BLOQUEA LA FILA
-                [lote_id]
-            );
-
-            if (loteCheck.length === 0) {
-                throw new Error(`INVENTARIO_INSUFICIENTE: El lote ${lote_id} no existe.`);
+            if (!loteInfo) {
+                throw new Error(`INVENTARIO_INSUFICIENTE: El lote con ID ${lote_id} no existe.`);
             }
             
-            if (loteCheck[0].estado !== 'DISPONIBLE') {
-                throw new Error(`LOTE_NO_DISPONIBLE: El lote ${loteCheck[0].numero_lote} no está disponible.`);
+            if (loteInfo.estado !== 'DISPONIBLE') {
+                throw new Error(`LOTE_NO_DISPONIBLE: El lote ${loteInfo.numero_lote} no está disponible.`);
             }
 
-            if (Number(loteCheck[0].cantidad_disponible) < Number(cantidad)) {
-                throw new Error(`CANTIDAD_INSUFICIENTE: El lote ${loteCheck[0].numero_lote} solo tiene ${loteCheck[0].cantidad_disponible} unidades disponibles, y se intentan entregar ${cantidad}.`);
-            }
-
-            // Registrar detalle de la entrega (si existe la tabla)
-            try {
-                await connection.query(
-                    'INSERT INTO entrega_detalles (id_entrega, id_lote, cantidad) VALUES (?, ?, ?)',
-                    [entrega_id, lote_id, cantidad]
-                );
-            } catch (e) {
-                console.log('Tabla entrega_detalles no disponible:', e.message);
-            }
-
-            // Descontar inventario
-            await connection.query(
-                'UPDATE ayuda_lotes SET cantidad_disponible = cantidad_disponible - ? WHERE id_lote = ?',
-                [cantidad, lote_id]
-            );
-
-            // Marcar lote como agotado si la cantidad disponible llega a 0
-            // NOTA: Campo 'estado' debe existir en la tabla ayuda_lotes si se descomenta
-            // await connection.query(
-            //     'UPDATE ayuda_lotes SET estado = "AGOTADO" WHERE id_lote = ? AND cantidad_disponible <= 0',
-            //     [lote_id]
-            // );
-
-            // Registrar el movimiento de salida (Trazabilidad) si existe la tabla
-            try {
-                await connection.query(
-                    'INSERT INTO inventario_movimientos (id_tipo_ayuda, id_lote, tipo_movimiento, cantidad, id_usuario, observaciones, id_entrega) VALUES (?, ?, "SALIDA", ?, ?, ?, ?)',
-                    [tipo_ayuda_id, lote_id, cantidad, usuario_id, `Entrega a familia ID: ${familia_id}`, entrega_id]
-                );
-            } catch (e) {
-                console.log('Tabla inventario_movimientos no disponible:', e.message);
+            if (Number(loteInfo.cantidad_disponible) < Number(cantidad)) {
+                throw new Error(`CANTIDAD_INSUFICIENTE: El lote ${loteInfo.numero_lote} solo tiene ${loteInfo.cantidad_disponible} unidades disponibles, y se intentan entregar ${cantidad}.`);
             }
         }
+
+        // Inserción masiva en entrega_detalles
+        const detallesInsertData = detalles.map(d => [
+            entrega_id,
+            d.lote_id,
+            d.cantidad
+        ]);
+
+        const [detallesInsert] = await connection.query(
+            'INSERT INTO entrega_detalles (id_entrega, id_lote, cantidad) VALUES ?',
+            [detallesInsertData]
+        );
+        const firstInsertId = detallesInsert.insertId;
+
+        // Construir datos para control e inventario en lote
+        const controlInsertData = [];
+        const movimientosInsertData = [];
+        const now = new Date();
+
+        detalles.forEach((detalle, index) => {
+            const id_entrega_detalle = firstInsertId + index;
+            const { lote_id, cantidad } = detalle;
+            const loteInfo = lotesMap.get(Number(lote_id));
+
+            controlInsertData.push([
+                familia_id,
+                periodoId,
+                loteInfo.id_ayuda,
+                id_entrega_detalle
+            ]);
+
+            movimientosInsertData.push([
+                lote_id,
+                'SALIDA',
+                cantidad,
+                'entregas',
+                entrega_id,
+                `Entrega a familia ID: ${familia_id}`,
+                usuario_id,
+                now
+            ]);
+        });
+
+        // Registrar en el control de entregas por familia en lote
+        try {
+            await connection.query(
+                'INSERT IGNORE INTO control_entrega_familia (id_familia, id_periodo, id_ayuda, id_entrega_detalle) VALUES ?',
+                [controlInsertData]
+            );
+        } catch (e) {
+            console.log('Error insertando en control_entrega_familia:', e.message);
+        }
+
+        // Registrar los movimientos de salida (Trazabilidad) en lote
+        try {
+            await connection.query(
+                'INSERT INTO inventario_movimientos (id_lote, tipo_movimiento, cantidad, referencia_tabla, referencia_id, motivo, id_usuario_registra, fecha_movimiento) VALUES ?',
+                [movimientosInsertData]
+            );
+        } catch (e) {
+            console.log('Error insertando en inventario_movimientos:', e.message);
+        }
+
+        // Actualizar stock de todos los lotes de forma masiva usando una consulta CASE
+        const whensCantidad = detalles.map(d => `WHEN ${Number(d.lote_id)} THEN ${Number(d.cantidad)}`).join(' ');
+        const whensEstado = detalles.map(d => `WHEN ${Number(d.lote_id)} THEN (CASE WHEN cantidad_disponible - ${Number(d.cantidad)} <= 0 THEN 'AGOTADO' ELSE estado END)`).join(' ');
+        
+        const updateQuery = `
+            UPDATE ayuda_lotes 
+            SET 
+                cantidad_disponible = cantidad_disponible - (CASE id_lote ${whensCantidad} ELSE 0 END),
+                estado = CASE id_lote ${whensEstado} ELSE estado END
+            WHERE id_lote IN (?)
+        `;
+
+        await connection.query(updateQuery, [loteIds]);
 
         // --- COMMIT FINAL ---
         await connection.commit();
@@ -147,12 +193,12 @@ const registrarEntrega = async (req, res) => {
         });
 
     } catch (error) {
-        // En caso de cualquier error (incluyendo las validaciones lógicas obligatorias), revierte ABSOLUTAMENTE TODO.
+        // En caso de cualquier error, revierte ABSOLUTAMENTE TODO.
         await connection.rollback();
         console.error('Error procesando entrega:', error.message);
 
         // Retornar error descriptivo dependiendo del origen
-        const status = error.message.includes('DUPLICIDAD') || error.message.includes('INVENTARIO') ? 409 : 400;
+        const status = error.message.includes('DUPLICIDAD') || error.message.includes('INVENTARIO') || error.message.includes('CANTIDAD') || error.message.includes('LOTE_NO_DISPONIBLE') ? 409 : 400;
         res.status(status).json({ mensaje: error.message || 'Error al procesar la entrega.' });
     } finally {
         connection.release();

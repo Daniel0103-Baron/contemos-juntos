@@ -3,11 +3,13 @@ const pool = require('../config/db');
 const getCensos = async (req, res) => {
     try {
         const [rows] = await pool.query(`
-            SELECT c.*, f.codigo_familia, f.nombre_representante, 
-                   u.nombre as operador_nombre 
+            SELECT c.*, f.codigo_familia, 
+                   CONCAT(p.nombres, ' ', p.apellidos) AS nombre_representante, 
+                   u.nombre_completo as operador_nombre 
             FROM censos c
-            JOIN familias f ON c.familia_id = f.id
-            JOIN usuarios u ON c.usuario_id = u.id
+            JOIN familias f ON c.id_familia = f.id_familia
+            LEFT JOIN personas p ON f.id_familia = p.id_familia AND p.es_jefe_hogar = TRUE
+            JOIN usuarios u ON c.id_usuario_registra = u.id_usuario
             ORDER BY c.fecha_censo DESC
         `);
         res.json(rows);
@@ -19,16 +21,22 @@ const getCensos = async (req, res) => {
 
 const createCenso = async (req, res) => {
     try {
-        const { familia_id, nivel_vulnerabilidad, observaciones } = req.body;
+        const { familia_id, id_familia, fuente, nivel_vulnerabilidad, observaciones } = req.body;
+        const target_familia_id = id_familia || familia_id;
+        const target_fuente = fuente || nivel_vulnerabilidad || 'Censo General';
         // El usuario logueado registra el censo
         const usuario_id = req.usuario.id || req.usuario.id_usuario;
 
-        // Finalizar censo anterior si existiera (asumiendo lógica de "vigente")
-        await pool.query('UPDATE censos SET vigente = FALSE WHERE familia_id = ?', [familia_id]);
+        if (!target_familia_id) {
+            return res.status(400).json({ mensaje: 'El id de la familia es requerido' });
+        }
+
+        // Finalizar censo anterior si existiera para la misma familia
+        await pool.query('UPDATE censos SET vigente = FALSE WHERE id_familia = ?', [target_familia_id]);
 
         const [result] = await pool.query(
-            'INSERT INTO censos (familia_id, usuario_id, nivel_vulnerabilidad, observaciones, vigente) VALUES (?, ?, ?, ?, TRUE)',
-            [familia_id, usuario_id, nivel_vulnerabilidad, observaciones]
+            'INSERT INTO censos (id_familia, id_usuario_registra, fuente, observaciones, vigente, fecha_censo) VALUES (?, ?, ?, ?, TRUE, CURDATE())',
+            [target_familia_id, usuario_id, target_fuente, observaciones || '']
         );
 
         res.status(201).json({ mensaje: 'Censo registrado con éxito', id: result.insertId });
@@ -42,3 +50,4 @@ module.exports = {
     getCensos,
     createCenso
 };
+

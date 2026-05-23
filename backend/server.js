@@ -10,9 +10,19 @@ require('dotenv').config();
 const app = express();
 
 // ========================================================
-// SEGURIDAD: Helmet - Cabeceras HTTP seguras
+// SEGURIDAD: Helmet - Cabeceras HTTP seguras (H-01, H-02, H-03)
 // ========================================================
-app.use(helmet());
+app.use(helmet({
+    contentSecurityPolicy: {
+        directives: {
+            ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+            "frame-ancestors": ["'none'"]
+        }
+    },
+    frameguard: {
+        action: 'deny'
+    }
+}));
 
 // ========================================================
 // SEGURIDAD: CORS - Solo permite el frontend oficial
@@ -55,6 +65,14 @@ const apiLimiter = rateLimit({
     message: { mensaje: 'Demasiadas solicitudes. Intente más tarde.' }
 });
 
+// Middleware para prevenir caché en toda la API (H-07)
+app.use('/api', (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    next();
+});
+
 // Rutas (con rate limiting aplicado)
 app.use('/api/auth', loginLimiter, require('./routes/authRoutes'));
 app.use('/api/familias', apiLimiter, require('./routes/familiasRoutes'));
@@ -77,13 +95,26 @@ app.get('/health', (req, res) => {
 // SERVIR ARCHIVOS ESTÁTICOS DEL FRONTEND
 // ========================================================
 const frontendDistPath = path.join(__dirname, '../frontend/dist');
-app.use(express.static(frontendDistPath));
+app.use(express.static(frontendDistPath, {
+    setHeaders: (res, filePath) => {
+        // Prevenir caché de la página de inicio de la SPA (H-08)
+        if (path.basename(filePath) === 'index.html') {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            res.setHeader('Pragma', 'no-cache');
+            res.setHeader('Expires', '0');
+        }
+    }
+}));
 
 // Fallback a index.html para SPA (React Router)
 // Usar middleware use() en lugar de all() o get() para evitar issues con path-to-regexp
 app.use((req, res, next) => {
     // No servir index.html para rutas que comienzan con /api/
     if (!req.path.startsWith('/api/')) {
+        // Prevenir caché de la página de inicio de la SPA (H-08)
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        res.setHeader('Pragma', 'no-cache');
+        res.setHeader('Expires', '0');
         res.sendFile(path.join(frontendDistPath, 'index.html'), (err) => {
             if (err) {
                 res.status(404).json({ mensaje: 'No encontrado' });

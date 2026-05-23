@@ -85,7 +85,97 @@ const getReporteAuditoria = async (req, res) => {
     }
 };
 
+const getReporteEntregas = async (req, res) => {
+    try {
+        const [rows] = await pool.query(`
+            SELECT 
+                e.id_entrega AS id,
+                e.fecha_entrega,
+                COALESCE(c.codigo_comprobante, CONCAT('COMP-', e.id_entrega)) AS numero_comprobante,
+                f.codigo_familia,
+                CONCAT(COALESCE(p.nombres, ''), ' ', COALESCE(p.apellidos, '')) AS jefe_hogar,
+                COALESCE(a.nombre, ta.nombre, 'Ayuda') AS nombre_tipo,
+                ed.cantidad,
+                u.nombre_completo AS responsable,
+                e.estado
+            FROM entregas e
+            LEFT JOIN comprobantes c ON c.id_entrega = e.id_entrega
+            JOIN familias f ON e.id_familia = f.id_familia
+            LEFT JOIN personas p ON p.id_familia = f.id_familia AND p.es_jefe_hogar = TRUE
+            JOIN entrega_detalles ed ON e.id_entrega = ed.id_entrega
+            JOIN ayuda_lotes al ON ed.id_lote = al.id_lote
+            LEFT JOIN ayudas a ON al.id_ayuda = a.id_ayuda
+            LEFT JOIN tipos_ayuda ta ON a.id_tipo_ayuda = ta.id_tipo_ayuda
+            JOIN usuarios u ON e.id_usuario_registra = u.id_usuario
+            ORDER BY e.fecha_entrega DESC
+        `);
+        res.json(rows);
+    } catch (error) {
+        console.error('Error al obtener reporte de entregas:', error);
+        res.status(500).json({ mensaje: 'Error al obtener reporte de entregas' });
+    }
+};
+
+const getReporteInventario = async (req, res) => {
+    try {
+        const [rows] = await pool.query(`
+            SELECT 
+                al.id_lote AS id,
+                al.numero_lote,
+                COALESCE(a.nombre, ta.nombre, 'Ayuda') AS nombre_tipo,
+                al.cantidad_inicial,
+                al.cantidad_disponible,
+                al.estado,
+                al.fecha_vencimiento,
+                al.fecha_ingreso AS fecha_registro
+            FROM ayuda_lotes al
+            LEFT JOIN ayudas a ON al.id_ayuda = a.id_ayuda
+            LEFT JOIN tipos_ayuda ta ON a.id_tipo_ayuda = ta.id_tipo_ayuda
+            ORDER BY al.fecha_ingreso DESC
+        `);
+        res.json(rows);
+    } catch (error) {
+        console.error('Error al obtener reporte de inventario:', error);
+        res.status(500).json({ mensaje: 'Error al obtener reporte de inventario' });
+    }
+};
+
+const getReporteEstadisticas = async (req, res) => {
+    try {
+        const [sisbenRows] = await pool.query(`
+            SELECT COALESCE(grupo_sisben, 'No especificado') AS grupo_sisben, COUNT(*) AS total 
+            FROM familias 
+            GROUP BY grupo_sisben 
+            ORDER BY grupo_sisben ASC
+        `);
+        const [municipioRows] = await pool.query(`
+            SELECT COALESCE(municipio, 'No especificado') AS municipio, COUNT(*) AS total 
+            FROM familias 
+            GROUP BY municipio 
+            ORDER BY total DESC
+        `);
+        const [resumenRows] = await pool.query(`
+            SELECT
+                (SELECT COUNT(*) FROM familias) AS total_familias,
+                (SELECT COUNT(*) FROM censos WHERE vigente = TRUE) AS total_censos_vigentes,
+                (SELECT COUNT(*) FROM entregas) AS total_entregas,
+                (SELECT COALESCE(SUM(cantidad), 0) FROM entrega_detalles) AS total_ayudas_entregadas
+        `);
+        res.json({
+            sisben: sisbenRows,
+            municipios: municipioRows,
+            resumen: resumenRows[0] || { total_familias: 0, total_censos_vigentes: 0, total_entregas: 0, total_ayudas_entregadas: 0 }
+        });
+    } catch (error) {
+        console.error('Error al obtener estadísticas:', error);
+        res.status(500).json({ mensaje: 'Error al obtener reporte de estadísticas' });
+    }
+};
+
 module.exports = {
     descargarComprobante,
-    getReporteAuditoria
+    getReporteAuditoria,
+    getReporteEntregas,
+    getReporteInventario,
+    getReporteEstadisticas
 };
