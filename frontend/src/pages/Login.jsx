@@ -103,6 +103,7 @@ const Login = () => {
                                         value={credenciales.usuario}
                                         onChange={handleChange}
                                         placeholder="ej. admin@contemosjuntos.com"
+                                        autocomplete="username"
                                         required
                                     />
                                 </div>
@@ -116,6 +117,7 @@ const Login = () => {
                                         value={credenciales.password}
                                         onChange={handleChange}
                                         placeholder="••••••••"
+                                        autocomplete="current-password"
                                         required
                                     />
                                 </div>
