@@ -11,6 +11,7 @@ import Inventario from './pages/Inventario/Inventario';
 import Entregas from './pages/Entregas/Entregas';
 import Reportes from './pages/Reportes/Reportes';
 import NotFound from './pages/NotFound';
+import ManualUsuario from './pages/ManualUsuario';
 
 function App() {
   return (
@@ -59,6 +60,7 @@ function App() {
           <Routes>
             <Route path="/" element={<Navigate to="/login" replace />} />
             <Route path="/login" element={<Login />} />
+            <Route path="/manual" element={<ManualUsuario />} />
             <Route path="/dashboard" element={<DashboardLayout />}>
               <Route index element={<Home />} />
               <Route path="familias" element={<Familias />} />
