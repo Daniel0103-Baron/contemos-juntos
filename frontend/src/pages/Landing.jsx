@@ -37,6 +37,9 @@ const Landing = () => {
                             <a href="#caracteristicas" className="btn btn-secondary btn-lg">
                                 Conoce Más
                             </a>
+                            <Link to="/manual" className="btn btn-secondary btn-lg">
+                                Manual de Usuario
+                            </Link>
                         </div>
                     </div>
                     <div className="hero-visual">

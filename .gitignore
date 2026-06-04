@@ -1,38 +1,60 @@
+```gitignore
 # Dependencies
 node_modules/
-.pnp
-.pnp.js
 
-# Environment Files
-.env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-
-# Production Build
+# Build outputs
 dist/
 build/
-out/
-.next/
+*.js.map
+*.css.map
 
-# IDE & OS
+# Environment variables
+.env
+.env.local
+*.env.*
+
+# IDE files
 .vscode/
 .idea/
-.DS_Store
-Thumbs.db
+*.swp
+*.swo
+*.tmp
 
 # Logs
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-logs/
 *.log
 
-# Scripts
-tmp/
-describe_schema.js
-.agents/
-.claude/
-skills-lock.json
+# Coverage reports
+coverage/
+htmlcov/
+.coverage
 
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Compressed files
+*.zip
+*.gz
+*.tar
+*.tgz
+*.bz2
+*.xz
+*.7z
+*.rar
+*.zst
+*.lz4
+*.lzh
+*.cab
+*.arj
+*.rpm
+*.deb
+*.Z
+*.lz
+*.lzo
+*.tar.gz
+*.tar.bz2
+*.tar.xz
+*.tar.zst
+```
